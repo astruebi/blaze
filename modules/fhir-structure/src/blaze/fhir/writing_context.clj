@@ -410,32 +410,31 @@
     (write-xml-field-values! xml-handlers writer property-handler value)
     (write-xml-field-1! xml-handlers writer property-handler value)))
 
-(defn- write-xml-fields! [xml-handlers writer property-handlers m]
+(defn- write-xml-fields! [xml-handlers ^Writer writer property-handlers m]
   (let [property-handlers (.array ^ReducibleArray property-handlers)
         len (alength property-handlers)]
-    (loop [i 0]
-      (when (< i len)
+    (loop [i 0 wrote? false]
+      (if (< i len)
         (let [property-handler (aget property-handlers i)]
-          (when-some [value (.valAt ^IPersistentMap m (.-key ^XmlPropertyHandler property-handler))]
-            (write-xml-field! xml-handlers writer property-handler value)))
-        (recur (inc i))))))
+          (if-some [value (.valAt ^IPersistentMap m (.-key ^XmlPropertyHandler property-handler))]
+            (do
+              (when-not wrote?
+                (.write writer ">"))
+              (write-xml-field! xml-handlers writer property-handler value)
+              (recur (inc i) true))
+            (recur (inc i) wrote?)))
+        wrote?))))
 
 (defn- write-complex! [xml-handlers ^Writer writer tag attrs property-handlers value]
   (write-start-tag writer tag attrs)
-  (if (seq value)
-    (do
-      (.write writer ">")
-      (write-xml-fields! xml-handlers writer property-handlers value)
-      (write-end-tag writer tag))
+  (if (write-xml-fields! xml-handlers writer property-handlers value)
+    (write-end-tag writer tag)
     (.write writer "/>")))
 
 (defn- write-resource! [xml-handlers ^Writer writer tag property-handlers value]
   (write-resource-start-tag writer tag)
-  (if (seq value)
-    (do
-      (.write writer ">")
-      (write-xml-fields! xml-handlers writer property-handlers value)
-      (write-end-tag writer tag))
+  (if (write-xml-fields! xml-handlers writer property-handlers value)
+    (write-end-tag writer tag)
     (.write writer "/>")))
 
 (defn- create-xml-type-handler [kind type element-definitions]
