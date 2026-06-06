@@ -169,42 +169,61 @@
    {}
    (res/separate-element-definitions type more)))
 
-(defn- valid-xml-char? [c]
-  (or (= 0x09 c) (= 0x0A c) (= 0x0D c)
-      (<= 0x20 c 0xD7FF)
-      (<= 0xE000 c 0xFFFD)))
+(defn- valid-xml-char? [^long c]
+  (or (== 0x09 c) (== 0x0A c) (== 0x0D c)
+      (and (<= 0x20 c) (<= c 0xD7FF))
+      (and (<= 0xE000 c) (<= c 0xFFFD))))
 
 (defn- write-xml-str [^Writer writer s]
-  (let [s (str s)
+  (let [^String s (str s)
         len (.length s)]
-    (loop [i 0]
-      (when (< i len)
+    (loop [i 0
+           start 0]
+      (if (< i len)
         (let [c (.charAt s i)]
           (case c
-            \& (do (.write writer "&amp;") (recur (inc i)))
-            \< (do (.write writer "&lt;") (recur (inc i)))
-            \> (do (.write writer "&gt;") (recur (inc i)))
-            \" (do (.write writer "&quot;") (recur (inc i)))
+            \& (do
+                 (when (< start i)
+                   (.write writer s start (- i start)))
+                 (.write writer "&amp;")
+                 (recur (inc i) (inc i)))
+            \< (do
+                 (when (< start i)
+                   (.write writer s start (- i start)))
+                 (.write writer "&lt;")
+                 (recur (inc i) (inc i)))
+            \> (do
+                 (when (< start i)
+                   (.write writer s start (- i start)))
+                 (.write writer "&gt;")
+                 (recur (inc i) (inc i)))
+            \" (do
+                 (when (< start i)
+                   (.write writer s start (- i start)))
+                 (.write writer "&quot;")
+                 (recur (inc i) (inc i)))
             (cond
               (Character/isHighSurrogate c)
               (let [i' (inc i)]
                 (if (and (< i' len) (Character/isLowSurrogate (.charAt s i')))
+                  (recur (inc i') start)
                   (do
-                    (.write writer s i 2)
-                    (recur (inc i')))
-                  (do
+                    (when (< start i)
+                      (.write writer s start (- i start)))
                     (.write writer "?")
-                    (recur i'))))
+                    (recur i' i'))))
 
               (or (Character/isLowSurrogate c) (not (valid-xml-char? (int c))))
               (do
+                (when (< start i)
+                  (.write writer s start (- i start)))
                 (.write writer "?")
-                (recur (inc i)))
+                (recur (inc i) (inc i)))
 
               :else
-              (do
-                (.write writer (int c))
-                (recur (inc i))))))))))
+              (recur (inc i) start))))
+        (when (< start len)
+          (.write writer s start (- len start)))))))
 
 (defn- write-xml-attr [^Writer writer k v]
   (.write writer " ")
@@ -312,9 +331,6 @@
 (defn- create-xml-property-handlers [type element-definitions]
   (ReducibleArray. (map (partial xml-property-handler-definition type) element-definitions)))
 
-(defn- sequential-values [value]
-  (if (sequential? value) value [value]))
-
 (defn- write-xml-field-1! [xml-handlers writer ^XmlPropertyHandler property-handler value]
   (cond
     (.-resource-wrapper property-handler)
@@ -327,7 +343,9 @@
     (write-value! xml-handlers writer (.-tag property-handler) value)))
 
 (defn- write-xml-field! [xml-handlers writer ^XmlPropertyHandler property-handler value]
-  (run! #(write-xml-field-1! xml-handlers writer property-handler %) (sequential-values value)))
+  (if (sequential? value)
+    (run! #(write-xml-field-1! xml-handlers writer property-handler %) value)
+    (write-xml-field-1! xml-handlers writer property-handler value)))
 
 (defn- write-xml-fields! [xml-handlers writer property-handlers m]
   (run!
