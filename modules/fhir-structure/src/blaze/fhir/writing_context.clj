@@ -18,7 +18,7 @@
    [blaze ReducibleArray]
    [blaze.fhir.spec.type Base Complex FieldName Primitive Xhtml]
    [clojure.data.xml.node Element]
-   [clojure.lang IPersistentMap]
+   [clojure.lang IPersistentMap Indexed]
    [com.fasterxml.jackson.core JsonGenerator SerializableString]
    [java.io Writer]))
 
@@ -396,9 +396,18 @@
     :else
     (write-value! xml-handlers writer (.-tag property-handler) value)))
 
+(defn- write-xml-field-values! [xml-handlers writer ^XmlPropertyHandler property-handler value]
+  (if (instance? Indexed value)
+    (let [len (count value)]
+      (loop [i 0]
+        (when (< i len)
+          (write-xml-field-1! xml-handlers writer property-handler (nth value i))
+          (recur (inc i)))))
+    (run! #(write-xml-field-1! xml-handlers writer property-handler %) value)))
+
 (defn- write-xml-field! [xml-handlers writer ^XmlPropertyHandler property-handler value]
   (if (sequential? value)
-    (run! #(write-xml-field-1! xml-handlers writer property-handler %) value)
+    (write-xml-field-values! xml-handlers writer property-handler value)
     (write-xml-field-1! xml-handlers writer property-handler value)))
 
 (defn- write-xml-fields! [xml-handlers writer property-handlers m]
