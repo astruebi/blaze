@@ -14,7 +14,8 @@
    [cognitect.anomalies :as anom])
   (:import
    [blaze.fhir.spec.type Primitive]
-   [java.io ByteArrayOutputStream]
+   [clojure.data.xml.node Element]
+   [java.io BufferedWriter ByteArrayOutputStream OutputStream OutputStreamWriter Writer]
    [java.nio.charset StandardCharsets]
    [java.util.regex Pattern]))
 
@@ -66,6 +67,92 @@
   [context value]
   (when-ok [bytes (write-json-as-bytes context value)]
     (String. ^bytes bytes StandardCharsets/UTF_8)))
+
+(declare unform-xml)
+
+(defn- valid-xml-char? [c]
+  (or (= 0x09 c) (= 0x0A c) (= 0x0D c)
+      (<= 0x20 c 0xD7FF)
+      (<= 0xE000 c 0xFFFD)))
+
+(defn- write-xml-str [^Writer writer s]
+  (let [s (str s)
+        len (.length s)]
+    (loop [i 0]
+      (when (< i len)
+        (let [c (.charAt s i)]
+          (case c
+            \& (do (.write writer "&amp;") (recur (inc i)))
+            \< (do (.write writer "&lt;") (recur (inc i)))
+            \> (do (.write writer "&gt;") (recur (inc i)))
+            \" (do (.write writer "&quot;") (recur (inc i)))
+            (cond
+              (Character/isHighSurrogate c)
+              (let [i' (inc i)]
+                (if (and (< i' len) (Character/isLowSurrogate (.charAt s i')))
+                  (do
+                    (.write writer s i 2)
+                    (recur (inc i')))
+                  (do
+                    (.write writer "?")
+                    (recur i'))))
+
+              (or (Character/isLowSurrogate c) (not (valid-xml-char? (int c))))
+              (do
+                (.write writer "?")
+                (recur (inc i)))
+
+              :else
+              (do
+                (.write writer (int c))
+                (recur (inc i))))))))))
+
+(defn- write-xml-attr [^Writer writer k v]
+  (.write writer " ")
+  (.write writer (name k))
+  (.write writer "=\"")
+  (write-xml-str writer v)
+  (.write writer "\""))
+
+(defn- write-xml-start-tag [^Writer writer tag attrs]
+  (.write writer "<")
+  (.write writer (name tag))
+  (run! (fn [[k v]] (write-xml-attr writer k v)) attrs))
+
+(declare write-xml-element)
+
+(defn- write-xml-content [^Writer writer content]
+  (run!
+   (fn [x]
+     (if (instance? Element x)
+       (write-xml-element writer x)
+       (write-xml-str writer x)))
+   content))
+
+(defn- write-xml-element [^Writer writer {:keys [tag attrs content]}]
+  (write-xml-start-tag writer tag attrs)
+  (if (seq content)
+    (do
+      (.write writer ">")
+      (write-xml-content writer content)
+      (.write writer "</")
+      (.write writer (name tag))
+      (.write writer ">"))
+    (.write writer "/>")))
+
+(defn write-xml
+  "Writes `value` to output stream `out` closing it if done."
+  [context out value]
+  (with-open [writer (BufferedWriter.
+                      (OutputStreamWriter. ^OutputStream out StandardCharsets/UTF_8)
+                      65536)]
+    (.write writer "<?xml version='1.0' encoding='UTF-8'?>")
+    (if-some [xml-handlers (:xml-handlers (meta context))]
+      (if-some [handler (xml-handlers (:fhir/type value))]
+        (handler xml-handlers writer value)
+        (write-xml-element writer (unform-xml value)))
+      (write-xml-element writer (unform-xml value)))
+    nil))
 
 (defn write-cbor
   [context x]
