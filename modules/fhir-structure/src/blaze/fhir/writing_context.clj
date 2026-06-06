@@ -293,9 +293,39 @@
           (write-end-tag writer tag))
         (.write writer "/>")))))
 
+(defn- write-primitive-field!
+  [xml-handlers ^Writer writer ^String start-tag ^String end-tag ^String value-start-tag ^Primitive value]
+  (if (instance? Xhtml value)
+    (write-element-tree! writer (type/xhtml-to-xml value))
+    (let [id (.id value)
+          string-value (.valueAsString value)
+          extensions (.extension value)]
+      (if (and (nil? id) string-value (empty? extensions))
+        (do
+          (.write writer value-start-tag)
+          (write-xml-str writer string-value)
+          (.write writer "\"/>"))
+        (do
+          (.write writer start-tag)
+          (when id
+            (write-xml-attr writer :id id))
+          (when string-value
+            (write-xml-attr writer :value string-value))
+          (if (seq extensions)
+            (do
+              (.write writer ">")
+              (run! #(write-value! xml-handlers writer "extension" %) extensions)
+              (.write writer end-tag))
+            (.write writer "/>")))))))
+
 (defn- write-system-string! [^Writer writer tag value]
   (write-start-tag writer tag {:value value})
   (.write writer "/>"))
+
+(defn- write-system-string-field! [^Writer writer ^String value-start-tag value]
+  (.write writer value-start-tag)
+  (write-xml-str writer value)
+  (.write writer "\"/>"))
 
 (defn- write-resource-wrapper! [xml-handlers ^Writer writer value]
   (write-start-tag writer "resource" nil)
@@ -306,7 +336,8 @@
 (defn- xml-type-tag [base-tag value]
   (str base-tag (su/capital (name (:fhir/type value)))))
 
-(deftype XmlPropertyHandler [key tag polymorphic type resource-wrapper])
+(deftype XmlPropertyHandler
+         [key tag polymorphic type resource-wrapper start-tag end-tag value-start-tag])
 
 (defn- xml-type-keyword [path code]
   (cond
@@ -335,7 +366,10 @@
        (fhir-type-keyword (subs content-reference 1))
        (when (= 1 (count element-types))
          (xml-type-keyword path first-type-code)))
-     (= "Resource" first-type-code))))
+     (= "Resource" first-type-code)
+     (str "<" base-tag)
+     (str "</" base-tag ">")
+     (str "<" base-tag " value=\""))))
 
 (defn- create-xml-property-handlers [type element-definitions]
   (ReducibleArray. (map (partial xml-property-handler-definition type) element-definitions)))
@@ -347,6 +381,17 @@
 
     (.-polymorphic property-handler)
     (write-value! xml-handlers writer (xml-type-tag (.-tag property-handler) value) value)
+
+    (instance? Primitive value)
+    (write-primitive-field!
+     xml-handlers writer
+     (.-start-tag property-handler)
+     (.-end-tag property-handler)
+     (.-value-start-tag property-handler)
+     value)
+
+    (string? value)
+    (write-system-string-field! writer (.-value-start-tag property-handler) value)
 
     :else
     (write-value! xml-handlers writer (.-tag property-handler) value)))
