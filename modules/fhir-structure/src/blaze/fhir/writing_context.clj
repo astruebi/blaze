@@ -236,7 +236,15 @@
 (defn- write-start-tag [^Writer writer tag attrs]
   (.write writer "<")
   (.write writer ^String tag)
-  (run! (fn [[k v]] (write-xml-attr writer k v)) attrs))
+  (when attrs
+    (run! (fn [[k v]] (write-xml-attr writer k v)) attrs)))
+
+(defn- write-resource-start-tag [^Writer writer tag]
+  (.write writer "<")
+  (.write writer ^String tag)
+  (.write writer " xmlns=\"")
+  (.write writer fhir-namespace)
+  (.write writer "\""))
 
 (declare write-element-tree!)
 
@@ -367,12 +375,21 @@
       (write-end-tag writer tag))
     (.write writer "/>")))
 
+(defn- write-resource! [xml-handlers ^Writer writer tag property-handlers value]
+  (write-resource-start-tag writer tag)
+  (if (seq value)
+    (do
+      (.write writer ">")
+      (write-xml-fields! xml-handlers writer property-handlers value)
+      (write-end-tag writer tag))
+    (.write writer "/>")))
+
 (defn- create-xml-type-handler [kind type element-definitions]
   (let [property-handlers (create-xml-property-handlers type element-definitions)]
     (case kind
       :resource
       (fn resource-xml-handler [xml-handlers ^Writer writer value]
-        (write-complex! xml-handlers writer type {:xmlns fhir-namespace} property-handlers value))
+        (write-resource! xml-handlers writer type property-handlers value))
       :complex-type
       (fn complex-xml-handler [xml-handlers ^Writer writer tag value]
         (write-complex! xml-handlers writer tag nil property-handlers value)))))
