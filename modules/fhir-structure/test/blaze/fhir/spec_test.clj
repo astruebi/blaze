@@ -296,6 +296,18 @@
                   "</period>")
              (str writer)))))
 
+  (testing "Period with only start"
+    (let [writer (StringWriter.)]
+      (is (true? (XmlDirectWriter/writePeriod
+                  writer
+                  "period"
+                  #fhir/Period
+                   {:start #fhir/dateTime #system/date-time "2019-01-01T00:00:00+01:00"})))
+      (is (= (str "<period>"
+                  "<start value=\"2019-01-01T00:00:00+01:00\"/>"
+                  "</period>")
+             (str writer)))))
+
   (testing "extended Period falls back before writing"
     (let [writer (StringWriter.)]
       (is (false? (XmlDirectWriter/writePeriod
