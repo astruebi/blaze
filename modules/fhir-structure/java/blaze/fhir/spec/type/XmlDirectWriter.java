@@ -4,6 +4,8 @@ import blaze.fhir.XmlUtil;
 
 import java.io.IOException;
 import java.io.Writer;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 
 public final class XmlDirectWriter {
 
@@ -53,6 +55,28 @@ public final class XmlDirectWriter {
             writer.write(tag);
             writer.write(" value=\"");
             XmlUtil.writeEscaped(writer, stringValue);
+            writer.write("\"/>");
+        }
+    }
+
+    private static void writeDateTimeField(Writer writer, java.lang.String tag, DateTime value) throws IOException {
+        if (value == null) return;
+        var dateTime = value.value();
+        if (dateTime == null) {
+            writer.write("<");
+            writer.write(tag);
+            writer.write("/>");
+        } else {
+            writer.write("<");
+            writer.write(tag);
+            writer.write(" value=\"");
+            switch (dateTime) {
+                case LocalDateTime localDateTime ->
+                        blaze.fhir.spec.type.system.DateTime.LOCAL_DATE_TIME.formatTo(localDateTime, writer);
+                case OffsetDateTime offsetDateTime ->
+                        blaze.fhir.spec.type.system.DateTime.DATE_TIME.formatTo(offsetDateTime, writer);
+                default -> writer.write(dateTime.toString());
+            }
             writer.write("\"/>");
         }
     }
@@ -111,8 +135,8 @@ public final class XmlDirectWriter {
             writer.write("/>");
         } else {
             writer.write(">");
-            writePrimitiveField(writer, "start", value.start());
-            writePrimitiveField(writer, "end", value.end());
+            writeDateTimeField(writer, "start", value.start());
+            writeDateTimeField(writer, "end", value.end());
             writer.write("</");
             writer.write(tag);
             writer.write(">");
