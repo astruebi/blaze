@@ -16,6 +16,7 @@
    [taoensso.timbre :as log])
   (:import
    [blaze ReducibleArray]
+   [blaze.fhir XmlUtil]
    [blaze.fhir.spec.type Base Complex FieldName Primitive Xhtml]
    [clojure.data.xml.node Element]
    [clojure.lang IPersistentMap Indexed]
@@ -170,61 +171,8 @@
    {}
    (res/separate-element-definitions type more)))
 
-(defn- valid-xml-char? [^long c]
-  (or (== 0x09 c) (== 0x0A c) (== 0x0D c)
-      (and (<= 0x20 c) (<= c 0xD7FF))
-      (and (<= 0xE000 c) (<= c 0xFFFD))))
-
 (defn- write-xml-str [^Writer writer s]
-  (let [^String s (str s)
-        len (.length s)]
-    (loop [i 0
-           start 0]
-      (if (< i len)
-        (let [c (.charAt s i)]
-          (case c
-            \& (do
-                 (when (< start i)
-                   (.write writer s start (- i start)))
-                 (.write writer "&amp;")
-                 (recur (inc i) (inc i)))
-            \< (do
-                 (when (< start i)
-                   (.write writer s start (- i start)))
-                 (.write writer "&lt;")
-                 (recur (inc i) (inc i)))
-            \> (do
-                 (when (< start i)
-                   (.write writer s start (- i start)))
-                 (.write writer "&gt;")
-                 (recur (inc i) (inc i)))
-            \" (do
-                 (when (< start i)
-                   (.write writer s start (- i start)))
-                 (.write writer "&quot;")
-                 (recur (inc i) (inc i)))
-            (cond
-              (Character/isHighSurrogate c)
-              (let [i' (inc i)]
-                (if (and (< i' len) (Character/isLowSurrogate (.charAt s i')))
-                  (recur (inc i') start)
-                  (do
-                    (when (< start i)
-                      (.write writer s start (- i start)))
-                    (.write writer "?")
-                    (recur i' i'))))
-
-              (or (Character/isLowSurrogate c) (not (valid-xml-char? (int c))))
-              (do
-                (when (< start i)
-                  (.write writer s start (- i start)))
-                (.write writer "?")
-                (recur (inc i) (inc i)))
-
-              :else
-              (recur (inc i) start))))
-        (when (< start len)
-          (.write writer s start (- len start)))))))
+  (XmlUtil/writeEscaped writer (str s)))
 
 (defn- write-xml-attr [^Writer writer k v]
   (.write writer " ")
@@ -337,7 +285,7 @@
   (str base-tag (su/capital (name (:fhir/type value)))))
 
 (deftype XmlPropertyHandler
-         [key tag polymorphic type resource-wrapper start-tag end-tag value-start-tag])
+         [key tag polymorphic-tags type resource-wrapper start-tag end-tag value-start-tag])
 
 (defn- xml-type-keyword [path code]
   (cond
@@ -361,7 +309,14 @@
     (XmlPropertyHandler.
      (keyword base-tag)
      base-tag
-     polymorphic
+     (when polymorphic
+       (into
+        {}
+        (map
+         (fn [{:keys [code]}]
+           [(xml-type-keyword path code)
+            (str base-tag (su/capital code))]))
+        element-types))
      (if content-reference
        (fhir-type-keyword (subs content-reference 1))
        (when (= 1 (count element-types))
@@ -379,8 +334,12 @@
     (.-resource-wrapper property-handler)
     (write-resource-wrapper! xml-handlers writer value)
 
-    (.-polymorphic property-handler)
-    (write-value! xml-handlers writer (xml-type-tag (.-tag property-handler) value) value)
+    (.-polymorphic-tags property-handler)
+    (write-value!
+     xml-handlers writer
+     (or ((.-polymorphic-tags property-handler) (:fhir/type value))
+         (xml-type-tag (.-tag property-handler) value))
+     value)
 
     (instance? Primitive value)
     (write-primitive-field!
