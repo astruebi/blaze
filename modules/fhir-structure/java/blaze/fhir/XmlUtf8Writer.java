@@ -84,6 +84,70 @@ public final class XmlUtf8Writer extends Writer {
         }
     }
 
+    private static boolean validXmlChar(char c) {
+        return c == 0x09 || c == 0x0A || c == 0x0D ||
+                (0x20 <= c && c <= 0xD7FF) ||
+                (0xE000 <= c && c <= 0xFFFD);
+    }
+
+    public void writeEscaped(String str) throws IOException {
+        ensureOpen();
+        int len = str.length();
+        int start = 0;
+        for (int i = 0; i < len; i++) {
+            char c = str.charAt(i);
+            switch (c) {
+                case '&' -> {
+                    if (start < i) writeAscii(str, start, i);
+                    writeAscii("&amp;", 0, 5);
+                    start = i + 1;
+                }
+                case '<' -> {
+                    if (start < i) writeAscii(str, start, i);
+                    writeAscii("&lt;", 0, 4);
+                    start = i + 1;
+                }
+                case '>' -> {
+                    if (start < i) writeAscii(str, start, i);
+                    writeAscii("&gt;", 0, 4);
+                    start = i + 1;
+                }
+                case '"' -> {
+                    if (start < i) writeAscii(str, start, i);
+                    writeAscii("&quot;", 0, 6);
+                    start = i + 1;
+                }
+                default -> {
+                    if (c >= 0x80) {
+                        if (start < i) writeAscii(str, start, i);
+                        if (Character.isHighSurrogate(c)) {
+                            int j = i + 1;
+                            if (j < len && Character.isLowSurrogate(str.charAt(j))) {
+                                writeCodePoint(Character.toCodePoint(c, str.charAt(j)));
+                                i = j;
+                                start = j + 1;
+                            } else {
+                                writeByte('?');
+                                start = j;
+                            }
+                        } else if (Character.isLowSurrogate(c) || !validXmlChar(c)) {
+                            writeByte('?');
+                            start = i + 1;
+                        } else {
+                            writeCodePoint(c);
+                            start = i + 1;
+                        }
+                    } else if (!validXmlChar(c)) {
+                        if (start < i) writeAscii(str, start, i);
+                        writeByte('?');
+                        start = i + 1;
+                    }
+                }
+            }
+        }
+        if (start < len) writeAscii(str, start, len);
+    }
+
     @Override
     public void write(int c) throws IOException {
         ensureOpen();
