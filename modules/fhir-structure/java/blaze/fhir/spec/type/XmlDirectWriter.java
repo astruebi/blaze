@@ -59,6 +59,74 @@ public final class XmlDirectWriter {
         }
     }
 
+    private static void write2(Writer writer, int value) throws IOException {
+        writer.write('0' + value / 10);
+        writer.write('0' + value % 10);
+    }
+
+    private static void write4(Writer writer, int value) throws IOException {
+        writer.write('0' + value / 1000);
+        writer.write('0' + value / 100 % 10);
+        writer.write('0' + value / 10 % 10);
+        writer.write('0' + value % 10);
+    }
+
+    private static boolean canWriteYear(int year) {
+        return 0 <= year && year <= 9999;
+    }
+
+    private static void writeLocalDateTime(Writer writer, LocalDateTime value) throws IOException {
+        write4(writer, value.getYear());
+        writer.write('-');
+        write2(writer, value.getMonthValue());
+        writer.write('-');
+        write2(writer, value.getDayOfMonth());
+        writer.write('T');
+        write2(writer, value.getHour());
+        writer.write(':');
+        write2(writer, value.getMinute());
+        writer.write(':');
+        write2(writer, value.getSecond());
+        writeFraction(writer, value.getNano());
+    }
+
+    private static void writeFraction(Writer writer, int nano) throws IOException {
+        if (nano == 0) return;
+        writer.write('.');
+        int divisor = 100000000;
+        while (nano % 10 == 0) {
+            nano /= 10;
+            divisor /= 10;
+        }
+        while (divisor > 0) {
+            writer.write('0' + nano / divisor);
+            nano %= divisor;
+            divisor /= 10;
+        }
+    }
+
+    private static void writeOffset(Writer writer, OffsetDateTime value) throws IOException {
+        int totalSeconds = value.getOffset().getTotalSeconds();
+        if (totalSeconds == 0) {
+            writer.write('Z');
+            return;
+        }
+        if (totalSeconds < 0) {
+            writer.write('-');
+            totalSeconds = -totalSeconds;
+        } else {
+            writer.write('+');
+        }
+        write2(writer, totalSeconds / 3600);
+        writer.write(':');
+        write2(writer, totalSeconds / 60 % 60);
+        int seconds = totalSeconds % 60;
+        if (seconds != 0) {
+            writer.write(':');
+            write2(writer, seconds);
+        }
+    }
+
     private static void writeDateTimeField(Writer writer, java.lang.String tag, DateTime value) throws IOException {
         if (value == null) return;
         var dateTime = value.value();
@@ -71,10 +139,21 @@ public final class XmlDirectWriter {
             writer.write(tag);
             writer.write(" value=\"");
             switch (dateTime) {
-                case LocalDateTime localDateTime ->
+                case LocalDateTime localDateTime -> {
+                    if (canWriteYear(localDateTime.getYear())) {
+                        writeLocalDateTime(writer, localDateTime);
+                    } else {
                         blaze.fhir.spec.type.system.DateTime.LOCAL_DATE_TIME.formatTo(localDateTime, writer);
-                case OffsetDateTime offsetDateTime ->
+                    }
+                }
+                case OffsetDateTime offsetDateTime -> {
+                    if (canWriteYear(offsetDateTime.getYear())) {
+                        writeLocalDateTime(writer, offsetDateTime.toLocalDateTime());
+                        writeOffset(writer, offsetDateTime);
+                    } else {
                         blaze.fhir.spec.type.system.DateTime.DATE_TIME.formatTo(offsetDateTime, writer);
+                    }
+                }
                 default -> writer.write(dateTime.toString());
             }
             writer.write("\"/>");

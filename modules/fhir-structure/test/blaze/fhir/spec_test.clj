@@ -38,7 +38,8 @@
    [com.fasterxml.jackson.dataformat.cbor CBORFactory]
    [com.google.common.hash Hashing]
    [java.io ByteArrayInputStream ByteArrayOutputStream StringWriter]
-   [java.nio.charset StandardCharsets]))
+   [java.nio.charset StandardCharsets]
+   [java.time LocalDateTime]))
 
 (xml-name/alias-uri 'f "http://hl7.org/fhir")
 (xml-name/alias-uri 'xhtml "http://www.w3.org/1999/xhtml")
@@ -322,6 +323,30 @@
                    {:start #fhir/dateTime #system/date-time "2019-01-01T00:00:00+01:00"})))
       (is (= (str "<period>"
                   "<start value=\"2019-01-01T00:00:00+01:00\"/>"
+                  "</period>")
+             (str writer)))))
+
+  (testing "Period with fractional seconds and UTC"
+    (let [writer (StringWriter.)]
+      (is (true? (XmlDirectWriter/writePeriod
+                  writer
+                  "period"
+                  #fhir/Period
+                   {:start #fhir/dateTime #system/date-time "2019-01-01T00:00:00.12Z"})))
+      (is (= (str "<period>"
+                  "<start value=\"2019-01-01T00:00:00.12Z\"/>"
+                  "</period>")
+             (str writer)))))
+
+  (testing "Period with year outside the direct writer range falls back"
+    (let [writer (StringWriter.)]
+      (is (true? (XmlDirectWriter/writePeriod
+                  writer
+                  "period"
+                  (type/period
+                   {:start (type/dateTime (LocalDateTime/of 10000 1 1 0 0))}))))
+      (is (= (str "<period>"
+                  "<start value=\"+10000-01-01T00:00:00\"/>"
                   "</period>")
              (str writer)))))
 
