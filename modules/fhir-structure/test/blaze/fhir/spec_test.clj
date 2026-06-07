@@ -277,13 +277,15 @@
                     [#fhir/Coding
                       {:system #fhir/uri "http://loinc.org"
                        :code #fhir/code "718-7"
-                       :display #fhir/string "Hemoglobin [Mass/volume] & friends"}]
+                       :display #fhir/string "Hemoglobin [Mass/volume] & friends"
+                       :userSelected #fhir/boolean true}]
                     :text #fhir/string "Hemoglobin <blood>"})))
       (is (= (str "<code>"
                   "<coding>"
                   "<system value=\"http://loinc.org\"/>"
                   "<code value=\"718-7\"/>"
                   "<display value=\"Hemoglobin [Mass/volume] &amp; friends\"/>"
+                  "<userSelected value=\"true\"/>"
                   "</coding>"
                   "<text value=\"Hemoglobin &lt;blood&gt;\"/>"
                   "</code>")

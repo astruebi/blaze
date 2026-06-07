@@ -46,7 +46,11 @@ public final class XmlDirectWriter {
     private static void writePrimitiveField(Writer writer, java.lang.String tag, Primitive value) throws IOException {
         if (value == null) return;
         var stringValue = value.valueAsString();
-        if (stringValue == null) {
+        writeStringValueField(writer, tag, stringValue);
+    }
+
+    private static void writeStringValueField(Writer writer, java.lang.String tag, java.lang.String value) throws IOException {
+        if (value == null) {
             writer.write("<");
             writer.write(tag);
             writer.write("/>");
@@ -54,8 +58,37 @@ public final class XmlDirectWriter {
             writer.write("<");
             writer.write(tag);
             writer.write(" value=\"");
-            XmlUtil.writeEscaped(writer, stringValue);
+            XmlUtil.writeEscaped(writer, value);
             writer.write("\"/>");
+        }
+    }
+
+    private static void writeStringField(Writer writer, java.lang.String tag, Uri value) throws IOException {
+        if (value == null) return;
+        writeStringValueField(writer, tag, value.value());
+    }
+
+    private static void writeStringField(Writer writer, java.lang.String tag, String value) throws IOException {
+        if (value == null) return;
+        writeStringValueField(writer, tag, value.value());
+    }
+
+    private static void writeStringField(Writer writer, java.lang.String tag, Code value) throws IOException {
+        if (value == null) return;
+        writeStringValueField(writer, tag, value.value());
+    }
+
+    private static void writeBooleanField(Writer writer, java.lang.String tag, Boolean value) throws IOException {
+        if (value == null) return;
+        var booleanValue = value.value();
+        if (booleanValue == null) {
+            writer.write("<");
+            writer.write(tag);
+            writer.write("/>");
+        } else {
+            writer.write("<");
+            writer.write(tag);
+            writer.write(booleanValue ? " value=\"true\"/>" : " value=\"false\"/>");
         }
     }
 
@@ -171,11 +204,11 @@ public final class XmlDirectWriter {
             writer.write("/>");
         } else {
             writer.write(">");
-            writePrimitiveField(writer, "system", value.system());
-            writePrimitiveField(writer, "version", value.version());
-            writePrimitiveField(writer, "code", value.code());
-            writePrimitiveField(writer, "display", value.display());
-            writePrimitiveField(writer, "userSelected", value.userSelected());
+            writeStringField(writer, "system", value.system());
+            writeStringField(writer, "version", value.version());
+            writeStringField(writer, "code", value.code());
+            writeStringField(writer, "display", value.display());
+            writeBooleanField(writer, "userSelected", value.userSelected());
             writer.write("</");
             writer.write(tag);
             writer.write(">");
@@ -196,7 +229,7 @@ public final class XmlDirectWriter {
             for (Coding coding : value.coding()) {
                 writeCoding(writer, "coding", coding);
             }
-            writePrimitiveField(writer, "text", value.text());
+            writeStringField(writer, "text", value.text());
             writer.write("</");
             writer.write(tag);
             writer.write(">");
