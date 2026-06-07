@@ -281,8 +281,12 @@
   (write-value! xml-handlers writer nil value)
   (write-end-tag writer "resource"))
 
+(defn- fhir-type [value]
+  (when (instance? IPersistentMap value)
+    (.valAt ^IPersistentMap value Base/FHIR_TYPE_KEY)))
+
 (defn- xml-type-tag [base-tag value]
-  (str base-tag (su/capital (name (:fhir/type value)))))
+  (str base-tag (su/capital (name (fhir-type value)))))
 
 (deftype XmlPropertyHandler
          [key tag polymorphic-tags type resource-wrapper start-tag end-tag value-start-tag])
@@ -337,7 +341,7 @@
     (.-polymorphic-tags property-handler)
     (write-value!
      xml-handlers writer
-     (or ((.-polymorphic-tags property-handler) (:fhir/type value))
+     (or ((.-polymorphic-tags property-handler) (fhir-type value))
          (xml-type-tag (.-tag property-handler) value))
      value)
 
@@ -425,7 +429,7 @@
     (write-system-string! writer tag value)
 
     :else
-    (if-some [handler (xml-handlers (:fhir/type value))]
+    (if-some [handler (xml-handlers (fhir-type value))]
       (if tag
         (handler xml-handlers writer tag value)
         (handler xml-handlers writer value))
