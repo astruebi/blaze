@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.Writer;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 public final class XmlDirectWriter {
 
@@ -53,6 +54,34 @@ public final class XmlDirectWriter {
                 value.assigner() == null;
     }
 
+    private static boolean canWriteCodings(List<Coding> codings) {
+        for (Coding coding : codings) {
+            if (!canWriteCoding(coding)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean canWritePrimitives(List<? extends Primitive> primitives) {
+        for (Primitive primitive : primitives) {
+            if (!canWritePrimitive(primitive)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean canWriteMeta(Meta value) {
+        return value.id() == null && value.extension().isEmpty() &&
+                canWritePrimitive(value.versionId()) &&
+                canWritePrimitive(value.lastUpdated()) &&
+                canWritePrimitive(value.source()) &&
+                canWritePrimitives(value.profile()) &&
+                canWriteCodings(value.security()) &&
+                canWriteCodings(value.tag());
+    }
+
     private static void writePrimitiveField(Writer writer, java.lang.String tag, Primitive value) throws IOException {
         if (value == null) return;
         var stringValue = value.valueAsString();
@@ -74,6 +103,16 @@ public final class XmlDirectWriter {
     }
 
     private static void writeStringField(Writer writer, java.lang.String tag, Uri value) throws IOException {
+        if (value == null) return;
+        writeStringValueField(writer, tag, value.value());
+    }
+
+    private static void writeStringField(Writer writer, java.lang.String tag, Id value) throws IOException {
+        if (value == null) return;
+        writeStringValueField(writer, tag, value.value());
+    }
+
+    private static void writeStringField(Writer writer, java.lang.String tag, Canonical value) throws IOException {
         if (value == null) return;
         writeStringValueField(writer, tag, value.value());
     }
@@ -203,6 +242,27 @@ public final class XmlDirectWriter {
         }
     }
 
+    private static void writeInstantField(Writer writer, java.lang.String tag, Instant value) throws IOException {
+        if (value == null) return;
+        var instant = value.value();
+        if (instant == null) {
+            writer.write("<");
+            writer.write(tag);
+            writer.write("/>");
+        } else {
+            writer.write("<");
+            writer.write(tag);
+            writer.write(" value=\"");
+            if (canWriteYear(instant.getYear())) {
+                writeLocalDateTime(writer, instant.toLocalDateTime());
+                writeOffset(writer, instant);
+            } else {
+                blaze.fhir.spec.type.system.DateTime.DATE_TIME.formatTo(instant, writer);
+            }
+            writer.write("\"/>");
+        }
+    }
+
     public static boolean writeCoding(Writer writer, java.lang.String tag, Coding value) throws IOException {
         if (!canWriteCoding(value)) {
             return false;
@@ -285,6 +345,36 @@ public final class XmlDirectWriter {
             writeStringField(writer, "value", value.value());
             if (value.period() != null) {
                 writePeriod(writer, "period", value.period());
+            }
+            writer.write("</");
+            writer.write(tag);
+            writer.write(">");
+        }
+        return true;
+    }
+
+    public static boolean writeMeta(Writer writer, java.lang.String tag, Meta value) throws IOException {
+        if (!canWriteMeta(value)) {
+            return false;
+        }
+        writer.write("<");
+        writer.write(tag);
+        if (value.versionId() == null && value.lastUpdated() == null && value.source() == null &&
+                value.profile().isEmpty() && value.security().isEmpty() && value.tag().isEmpty()) {
+            writer.write("/>");
+        } else {
+            writer.write(">");
+            writeStringField(writer, "versionId", value.versionId());
+            writeInstantField(writer, "lastUpdated", value.lastUpdated());
+            writeStringField(writer, "source", value.source());
+            for (Canonical profile : value.profile()) {
+                writeStringField(writer, "profile", profile);
+            }
+            for (Coding security : value.security()) {
+                writeCoding(writer, "security", security);
+            }
+            for (Coding tagCoding : value.tag()) {
+                writeCoding(writer, "tag", tagCoding);
             }
             writer.write("</");
             writer.write(tag);

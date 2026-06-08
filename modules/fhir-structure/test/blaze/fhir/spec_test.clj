@@ -401,6 +401,43 @@
                                   {:url "http://example.com/fhir/StructureDefinition/foo"}]})))
       (is (= "" (str writer))))))
 
+(deftest write-xml-meta-direct-test
+  (testing "simple Meta"
+    (let [writer (StringWriter.)]
+      (is (true? (XmlDirectWriter/writeMeta
+                  writer
+                  "meta"
+                  #fhir/Meta
+                   {:versionId #fhir/id "42"
+                    :lastUpdated #fhir/instant #system/date-time "2026-06-08T08:00:00Z"
+                    :source #fhir/uri "http://example.com/source"
+                    :profile [#fhir/canonical "http://example.com/profile"]
+                    :security
+                    [#fhir/Coding
+                      {:system #fhir/uri "http://terminology.hl7.org/CodeSystem/v3-ActReason"
+                       :code #fhir/code "HTEST"}]})))
+      (is (= (str "<meta>"
+                  "<versionId value=\"42\"/>"
+                  "<lastUpdated value=\"2026-06-08T08:00:00Z\"/>"
+                  "<source value=\"http://example.com/source\"/>"
+                  "<profile value=\"http://example.com/profile\"/>"
+                  "<security>"
+                  "<system value=\"http://terminology.hl7.org/CodeSystem/v3-ActReason\"/>"
+                  "<code value=\"HTEST\"/>"
+                  "</security>"
+                  "</meta>")
+             (str writer)))))
+
+  (testing "extended Meta falls back before writing"
+    (let [writer (StringWriter.)]
+      (is (false? (XmlDirectWriter/writeMeta
+                   writer
+                   "meta"
+                   #fhir/Meta
+                    {:extension [#fhir/Extension
+                                  {:url "http://example.com/fhir/StructureDefinition/foo"}]})))
+      (is (= "" (str writer))))))
+
 (defn- write-json [x]
   (fhir-spec/write-json-as-bytes writing-context x))
 
