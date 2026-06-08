@@ -43,6 +43,16 @@ public final class XmlDirectWriter {
                 canWritePrimitive(value.end());
     }
 
+    private static boolean canWriteIdentifier(Identifier value) {
+        return value.id() == null && value.extension().isEmpty() &&
+                canWritePrimitive(value.use()) &&
+                (value.type() == null || canWriteCodeableConcept(value.type())) &&
+                canWritePrimitive(value.system()) &&
+                canWritePrimitive(value.value()) &&
+                (value.period() == null || canWritePeriod(value.period())) &&
+                value.assigner() == null;
+    }
+
     private static void writePrimitiveField(Writer writer, java.lang.String tag, Primitive value) throws IOException {
         if (value == null) return;
         var stringValue = value.valueAsString();
@@ -249,6 +259,33 @@ public final class XmlDirectWriter {
             writer.write(">");
             writeDateTimeField(writer, "start", value.start());
             writeDateTimeField(writer, "end", value.end());
+            writer.write("</");
+            writer.write(tag);
+            writer.write(">");
+        }
+        return true;
+    }
+
+    public static boolean writeIdentifier(Writer writer, java.lang.String tag, Identifier value) throws IOException {
+        if (!canWriteIdentifier(value)) {
+            return false;
+        }
+        writer.write("<");
+        writer.write(tag);
+        if (value.use() == null && value.type() == null && value.system() == null &&
+                value.value() == null && value.period() == null) {
+            writer.write("/>");
+        } else {
+            writer.write(">");
+            writeStringField(writer, "use", value.use());
+            if (value.type() != null) {
+                writeCodeableConcept(writer, "type", value.type());
+            }
+            writeStringField(writer, "system", value.system());
+            writeStringField(writer, "value", value.value());
+            if (value.period() != null) {
+                writePeriod(writer, "period", value.period());
+            }
             writer.write("</");
             writer.write(tag);
             writer.write(">");

@@ -362,6 +362,45 @@
                                   {:url "http://example.com/fhir/StructureDefinition/foo"}]})))
       (is (= "" (str writer))))))
 
+(deftest write-xml-identifier-direct-test
+  (testing "simple Identifier"
+    (let [writer (StringWriter.)]
+      (is (true? (XmlDirectWriter/writeIdentifier
+                  writer
+                  "identifier"
+                  #fhir/Identifier
+                   {:use #fhir/code "usual"
+                    :type #fhir/CodeableConcept
+                           {:coding
+                            [#fhir/Coding
+                              {:system #fhir/uri "http://terminology.hl7.org/CodeSystem/v2-0203"
+                               :code #fhir/code "MR"}]}
+                    :system #fhir/uri "http://example.com/mrn"
+                    :value #fhir/string "123 & 456"
+                    :period #fhir/Period
+                             {:start #fhir/dateTime #system/date-time "2019-01-01T00:00:00+01:00"}})))
+      (is (= (str "<identifier>"
+                  "<use value=\"usual\"/>"
+                  "<type><coding>"
+                  "<system value=\"http://terminology.hl7.org/CodeSystem/v2-0203\"/>"
+                  "<code value=\"MR\"/>"
+                  "</coding></type>"
+                  "<system value=\"http://example.com/mrn\"/>"
+                  "<value value=\"123 &amp; 456\"/>"
+                  "<period><start value=\"2019-01-01T00:00:00+01:00\"/></period>"
+                  "</identifier>")
+             (str writer)))))
+
+  (testing "extended Identifier falls back before writing"
+    (let [writer (StringWriter.)]
+      (is (false? (XmlDirectWriter/writeIdentifier
+                   writer
+                   "identifier"
+                   #fhir/Identifier
+                    {:extension [#fhir/Extension
+                                  {:url "http://example.com/fhir/StructureDefinition/foo"}]})))
+      (is (= "" (str writer))))))
+
 (defn- write-json [x]
   (fhir-spec/write-json-as-bytes writing-context x))
 
