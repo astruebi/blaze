@@ -95,35 +95,40 @@ public final class XmlUtf8Writer extends Writer {
         int len = str.length();
         for (int i = 0; i < len; i++) {
             char c = str.charAt(i);
-            switch (c) {
-                case '&' -> writeAscii("&amp;", 0, 5);
-                case '<' -> writeAscii("&lt;", 0, 4);
-                case '>' -> writeAscii("&gt;", 0, 4);
-                case '"' -> writeAscii("&quot;", 0, 6);
-                default -> {
-                    if (c >= 0x80) {
-                        if (Character.isHighSurrogate(c)) {
-                            int j = i + 1;
-                            if (j < len && Character.isLowSurrogate(str.charAt(j))) {
-                                writeCodePoint(Character.toCodePoint(c, str.charAt(j)));
-                                i = j;
-                            } else {
-                                writeByte('?');
+            if (c < 0x80) {
+                if (c >= 0x20) {
+                    switch (c) {
+                        case '&' -> writeAscii("&amp;", 0, 5);
+                        case '<' -> writeAscii("&lt;", 0, 4);
+                        case '>' -> writeAscii("&gt;", 0, 4);
+                        case '"' -> writeAscii("&quot;", 0, 6);
+                        default -> {
+                            if (pos == buffer.length) {
+                                flushBuffer();
                             }
-                        } else if (Character.isLowSurrogate(c) || !validXmlChar(c)) {
-                            writeByte('?');
-                        } else {
-                            writeCodePoint(c);
+                            buffer[pos++] = (byte) c;
                         }
-                    } else if (!validXmlChar(c)) {
-                        writeByte('?');
-                    } else {
-                        if (pos == buffer.length) {
-                            flushBuffer();
-                        }
-                        buffer[pos++] = (byte) c;
                     }
+                } else if (c == 0x09 || c == 0x0A || c == 0x0D) {
+                    if (pos == buffer.length) {
+                        flushBuffer();
+                    }
+                    buffer[pos++] = (byte) c;
+                } else {
+                    writeByte('?');
                 }
+            } else if (Character.isHighSurrogate(c)) {
+                int j = i + 1;
+                if (j < len && Character.isLowSurrogate(str.charAt(j))) {
+                    writeCodePoint(Character.toCodePoint(c, str.charAt(j)));
+                    i = j;
+                } else {
+                    writeByte('?');
+                }
+            } else if (Character.isLowSurrogate(c) || !validXmlChar(c)) {
+                writeByte('?');
+            } else {
+                writeCodePoint(c);
             }
         }
     }
